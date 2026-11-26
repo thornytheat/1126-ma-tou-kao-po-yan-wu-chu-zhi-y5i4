@@ -8,7 +8,7 @@ from .berth_assignment.switching import try_exceptions
 from .turnaround_review.handover_log import audit_actual
 from .vessel_notices.service import register_notices, line_workload
 from .tide_slices.service import plan_from_hydro, summarize_windows
-from .dwell_estimator.service import learn, estimate_all, duration_evidence
+from .dwell_estimator.service import learn, estimate_all, crane_interval_provider, duration_evidence
 from .queue_pressure.service import train_pressure, flag_queue
 from .berth_assignment.service import requests, book, committed_blocks
 from .turnaround_review.service import finalize, check_records, outcome_groups
@@ -42,8 +42,19 @@ def run(capacity: int | None=None) -> dict:
     applications=requests(fleet,estimated,risks,windows)
     assignments=book(applications,cap)
     audit,bills=finalize(assignments,windows,fleet,controls)
-    downtime=try_exceptions(applications,assignments,load("quay_incidents.json"),controls["reefer_fee"])
-    transfer=audit_actual(assignments,load("signed_outturn_logs.json"),controls["horizon"]+120)
+    incidents=load("quay_incidents.json")
+    signed_logs=load("signed_outturn_logs.json")
+    duration_provider=crane_interval_provider(model,fleet,windows,controls["yard"])
+    berth_cranes={row["key"]:row["cranes"] for row in controls["berths"]}
+    downtime=try_exceptions(
+        applications,assignments,incidents,controls["reefer_fee"],
+        receipts=signed_logs,
+        asof=controls.get("switch_reconcile_at"),
+        duration_provider=duration_provider,
+        crane_allocations=berth_cranes,
+    )
+    transfer=audit_actual(assignments,signed_logs,controls["horizon"]+120)
+    closure_switch_advice=[advice for trial in downtime for advice in trial["advice"]]
     linked={ship.call:ship for ship in fleet}
     groups=outcome_groups(assignments)
     rows=[]
@@ -76,8 +87,9 @@ def run(capacity: int | None=None) -> dict:
              "records":duration_evidence(estimated,model)+prior_error},
             {"title":"候泊风险","summary":f"使用 {pressure.rows} 条早期结案拟合和后续结案校准",
              "records":list(risks.values())+queue_accuracy},
-            {"title":"靠泊调配","summary":f"本截面配额 {cap}，泊位已登记 {len(committed_blocks(assignments))} 个",
-             "records":[asdict(row) for row in assignments]+downtime},
+            {"title":"靠泊调配","summary":f"本截面配额 {cap}，泊位已登记 {len(committed_blocks(assignments))} 个；封泊换泊建议 {sum(row['should_switch'] for row in closure_switch_advice)} 条",
+             "records":[asdict(row) for row in assignments]+downtime+list(closure_switch_advice),
+             "switch_advice":list(closure_switch_advice)},
             {"title":"滞港复核","summary":"安全窗与泊位占用检查通过" if audit.cleared else "发现靠泊安全冲突",
              "records":check_records(audit,bills)+transfer},
         ],

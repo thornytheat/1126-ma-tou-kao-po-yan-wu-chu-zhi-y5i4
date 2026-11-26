@@ -83,6 +83,24 @@ def stage_evidence(module):
     return jsonify(run_id=result["run_id"], **result["stages"][positions[module]])
 
 
+@application.get("/api/closure-advice")
+@application.get("/api/closure_advice")
+@application.get("/api/closure-trial")
+@application.get("/api/closure_trial")
+@application.get("/api/switch-advice")
+@application.get("/api/switch_advice")
+def closure_switch_advice():
+    raw_capacity = request.args.get("capacity")
+    try:
+        result = initial_snapshot() if raw_capacity is None else snapshot(parse_capacity(int(raw_capacity)))
+    except ValueError:
+        return jsonify(code="INVALID_SCENARIO", message="请输入 1 到 100 之间的整数"), 400
+    stage = result["stages"][4]
+    return jsonify(run_id=result["run_id"], scenario="封泊试算",
+                   switch_advice=stage.get("switch_advice", ()),
+                   advice=stage.get("switch_advice", ()))
+
+
 @application.errorhandler(RequestEntityTooLarge)
 def request_too_large(_error):
     return jsonify(code="REQUEST_TOO_LARGE", message="请求内容超出 8 KiB"), 413

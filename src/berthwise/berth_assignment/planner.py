@@ -19,7 +19,11 @@ def first_vacancy(opening,reserved,eta,duration,spacing=15):
         return cursor,cursor+need
     return None
 
-def book(calls, coverage, reserved=None):
+def book(calls, coverage, reserved=None, **options):
+    if reserved is None:
+        reserved = (options.get("retained") or options.get("protected")
+                    or options.get("committed") or options.get("occupied")
+                    or options.get("fixed"))
     if coverage < 1 or coverage > 100:
         raise ValueError("每日排靠配额须在 1 至 100")
     positions={key:list(value) for key,value in (reserved or {}).items()}

@@ -2,6 +2,21 @@ from math import ceil
 from collections import defaultdict
 from .contracts import AssignmentRequest
 from .planner import book
+from .closure_advice import (
+    active_signed_occupancy,
+    advise_switches,
+    closure_trial,
+    recommend_switches,
+    retained_blocks,
+    strict_switch_allowed,
+    switch_decision,
+)
+
+__all__ = [
+    "requests", "book", "committed_blocks", "active_signed_occupancy",
+    "advise_switches", "closure_trial", "recommend_switches",
+    "retained_blocks", "strict_switch_allowed", "switch_decision",
+]
 
 def requests(ships, estimate, risk, windows):
     output=[]

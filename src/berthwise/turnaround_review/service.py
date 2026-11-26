@@ -1,5 +1,17 @@
 from collections import Counter
 from .recheck import audit, delayed_cost
+from .handover_log import (
+    active_signed_notes,
+    active_signed_occupancy,
+    retained_occupancy_blocks,
+    signed_occupancy_blocks,
+)
+
+__all__ = [
+    "finalize", "check_records", "outcome_groups", "active_signed_notes",
+    "active_signed_occupancy", "retained_occupancy_blocks",
+    "signed_occupancy_blocks",
+]
 
 def finalize(bookings, windows, notices, controls):
     control_sum={"issued":controls["at"],"limit":controls["capacity"],"equipment":controls["berths"]}

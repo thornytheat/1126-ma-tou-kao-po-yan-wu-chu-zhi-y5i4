@@ -4,6 +4,16 @@ let active;
 let selection = null;
 let selectedRow = null;
 const formatter = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 3});
+const FIELD_LABELS = {
+    call: '航次', scenario: '封泊情景', action: '动作码', advice: '建议', switch: '裁决',
+    should_switch: '是否换泊', old_berth: '原泊', new_berth: '备选泊',
+    from_berth: '原泊', to_berth: '新泊', old_interval: '原泊离泊区间',
+    new_interval: '备选离泊区间', old_earliest: '原泊最早离泊', old_latest: '原泊最晚离泊',
+    new_earliest: '备选最早离泊', new_latest: '备选最晚离泊', old_moor: '原泊靠泊',
+    new_moor: '备选靠泊', safe: '安全', protected: '已签报保留', manual: '人工复核',
+    reason: '依据', reserved: '保留档期', recommendations: '换泊建议',
+    fee_change_cents: '保障费差额(分)', rerouted: '改泊数', available: '可排数'
+};
 
 function text(value) {
     if (value === null || value === undefined) return '—';
@@ -68,7 +78,7 @@ function renderTable(target, records, labels, select) {
     }
     for (const group of groups.values()) {
         const caption = groups.size > 1 ? `${group.records.length} 条证据` : null;
-        target.append(tableFor(group.records, group.fields, null, select, caption));
+        target.append(tableFor(group.records, group.fields, FIELD_LABELS, select, caption));
     }
 }
 
@@ -107,7 +117,7 @@ function renderEvidence() {
         byId('evidence-summary').textContent = '';
         const list = named('dl', undefined, 'record-details');
         Object.entries(selectedRow).forEach(([key, value]) => {
-            list.append(named('dt', active.columns[key] ?? key), named('dd', value));
+            list.append(named('dt', active.columns[key] ?? FIELD_LABELS[key] ?? key), named('dd', value));
         });
         byId('stage-records').replaceChildren(list);
         return;

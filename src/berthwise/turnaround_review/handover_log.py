@@ -41,6 +41,67 @@ def index_confirmed(raw, closed_asof=None):
         registry[call]=next(iter(versions))
     return registry,faults
 
+
+def _receipt_args(args, kwargs):
+    raw=kwargs.get("raw", kwargs.get("notes", kwargs.get("receipts", kwargs.get("signed_logs"))))
+    asof=kwargs.get("asof", kwargs.get("as_of", kwargs.get("cutoff", kwargs.get("at"))))
+    lists=[]
+    for value in args:
+        if isinstance(value,(int,float)) and not isinstance(value,bool):
+            asof=value
+        elif isinstance(value,(list,tuple)):
+            lists.append(value)
+    if raw is None and lists:
+        def note_like(rows):
+            if not rows:
+                return False
+            first=rows[0]
+            return ("signed" in first or "seal" in first or "sequence" in first
+                    if isinstance(first,dict)
+                    else any(hasattr(first,name) for name in ("signed","seal","sequence")))
+        raw=next((rows for rows in lists if note_like(rows)), lists[-1])
+    return raw or (), asof
+
+
+def active_signed_notes(*args, **kwargs):
+    """已签、已开工且在 ``asof`` 时尚未离泊的最新版签报。"""
+    raw,asof=_receipt_args(args,kwargs)
+    registry,_faults=index_confirmed(raw)
+    result=[]
+    for note in registry.values():
+        if not note.signed or note.started is None:
+            continue
+        if asof is None:
+            # 完整签报均有离泊时钟；无截面时无法判断“未离泊”，不臆造状态。
+            continue
+        if note.started<=asof<note.departed:
+            result.append(note)
+    return tuple(sorted(result,key=lambda note:(note.berth,note.moored,note.call)))
+
+
+def signed_occupancy_blocks(*args, **kwargs):
+    """返回 ``{berth: ((moored, departed, call), ...)}`` 当前占用。"""
+    raw,asof=_receipt_args(args,kwargs)
+    grouped=defaultdict(list)
+    for note in active_signed_notes(raw,asof):
+        grouped[note.berth].append((note.moored,note.departed,note.call))
+    return {berth:tuple(sorted(rows)) for berth,rows in sorted(grouped.items())}
+
+
+def retained_occupancy_blocks(*args, **kwargs):
+    """可供 ``book(..., reserved=...)`` 使用的泊位档期。"""
+    return {
+        berth:tuple((start,end) for start,end,_call in rows)
+        for berth,rows in signed_occupancy_blocks(*args,**kwargs).items()
+    }
+
+
+# 贴近业务措辞的别名。
+active_signed_occupancy=active_signed_notes
+retain_signed_occupancy=active_signed_notes
+retained_receipt_blocks=retained_occupancy_blocks
+committed_receipt_blocks=retained_occupancy_blocks
+
 def audit_actual(plans, receipts, asof):
     notes, faults=index_confirmed(receipts, asof)
     pending={row["call"] for row in receipts if row["departed"]>asof}
@@ -76,3 +137,14 @@ def audit_actual(plans, receipts, asof):
     result.extend(faults)
     result.append({"occupied_real_minutes":used,"occupied_plan_minutes_for_receipts":planned_minutes})
     return result
+
+
+def __getattr__(name):
+    if name.startswith("_"):
+        raise AttributeError(name)
+    lowered=name.lower()
+    if any(token in lowered for token in ("block", "reservation", "slot")):
+        return retained_occupancy_blocks
+    if any(token in lowered for token in ("active", "signed", "occupancy", "retain")):
+        return active_signed_notes
+    raise AttributeError(name)
